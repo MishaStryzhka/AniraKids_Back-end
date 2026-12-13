@@ -62,14 +62,7 @@ export const escapeAdminReservationSearchRegex = (
   value: string
 ): string => value.replace(/[|\\{}()[\]^$+*?.-]/g, '\\$&');
 
-export const isPendingReservationExpired = (
-  reservation: Pick<Reservation, 'status' | 'expiresAt'>,
-  now: Date
-): boolean =>
-  reservation.status === 'pending' &&
-  reservation.expiresAt instanceof Date &&
-  !Number.isNaN(reservation.expiresAt.getTime()) &&
-  reservation.expiresAt.getTime() <= now.getTime();
+export { isPendingReservationExpired } from '../utils/reservation';
 
 export const getReservationOccupiedThrough = (
   endDate: Date,

@@ -1,3 +1,4 @@
+import { isPendingReservationExpired } from '../utils/reservation';
 import { publicPaymentSummary } from '../services/payment.service';
 import type {
   FulfillmentMethod,
@@ -27,6 +28,7 @@ export interface PublicReservationDto {
   payment?: ReturnType<typeof publicPaymentSummary>;
   reservationNumber: string;
   status: ReservationStatus;
+  pendingExpired?: boolean;
   rentalMode: RentalMode;
   startDate: string;
   endDate: string;
@@ -62,6 +64,7 @@ export const toPublicReservationResponse = (
   const publicReservation: PublicReservationDto = {
     reservationNumber: reservation.reservationNumber,
     status: reservation.status,
+    ...(isPendingReservationExpired(reservation, new Date()) ? {pendingExpired: true} : {}),
     rentalMode: reservation.rentalMode,
     startDate: formatDateOnly(reservation.startDate),
     endDate: formatDateOnly(reservation.endDate),

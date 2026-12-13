@@ -29,6 +29,15 @@ async function call(query){let status=200,body;await listCustomerBookings({heade
  await call({kind:'fitting',status:'active',q:'[test]'});assert.deepEqual(pipeline[0].$match.$and[2],{_id:{$exists:false}});assert.deepEqual(pipeline[2].$unionWith.pipeline[0].$match.$and[1].status,{$in:['pending','review','confirmed']});
  await call({kind:'rental'});assert.deepEqual(pipeline[2].$unionWith.pipeline[0].$match.$and[2],{_id:{$exists:false}});
  for(const query of [{kind:'bad'},{sort:'bad'},{status:'bad'},{page:'0'},{page:'1.5'}])assert.equal((await call(query)).status,400);
+ await call({kind:'rental',status:'active'});
+ const active=pipeline[0].$match.$and[1];
+ assert.equal(active.$nor[0].status,'pending');
+ assert.ok(active.$nor[0].expiresAt.$lte instanceof Date);
+ await call({kind:'rental',status:'cancelled',q:'DET'});
+ const inactive=pipeline[0].$match.$and[1];
+ assert.ok(inactive.$or.length);
+ assert.equal(inactive.$and[0].$or[1].status,'pending');
+ assert.ok(inactive.$and[0].$or[1].expiresAt.$lte instanceof Date);
  authenticated=false;assert.equal((await call({})).status,401);
  console.log('Unified history: authorization, per-type filters, shared stable sort/pagination and public serializers PASS');
 })().catch(e=>{console.error(e);process.exitCode=1});

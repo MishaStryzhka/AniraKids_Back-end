@@ -5,7 +5,7 @@ import {
 } from 'crypto';
 
 import type {
-  CustomerSnapshot,
+  CustomerSnapshot, Reservation,
 } from '../types/domain';
 import {
   getBusinessDateOnly,
@@ -82,3 +82,12 @@ export const normalizeReservationNotes = (
   const normalized = notes.trim();
   return normalized.length > 0 ? normalized : undefined;
 };
+
+export const isPendingReservationExpired = (
+  reservation: Pick<Reservation, 'status' | 'expiresAt'>,
+  now: Date
+): boolean =>
+  reservation.status === 'pending' &&
+  reservation.expiresAt instanceof Date &&
+  !Number.isNaN(reservation.expiresAt.getTime()) &&
+  reservation.expiresAt.getTime() <= now.getTime();
