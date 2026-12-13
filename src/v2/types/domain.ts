@@ -191,7 +191,7 @@ export interface Reservation {
   paymentEntries?: PaymentEntry[];
   paymentReport?: {
     operationId: string;
-    kind: 'advance' | 'full' | 'cash';
+    kind: 'advance' | 'rental' | 'full' | 'cash';
     amount: number;
     rentalAmount: number;
     depositAmount: number;

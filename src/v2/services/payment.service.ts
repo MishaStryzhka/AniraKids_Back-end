@@ -67,6 +67,11 @@ export const paymentSummary = (r: Reservation & { _id?: Types.ObjectId }) => {
   };
 };
 
+export const canPayRentalOnly = (r: Reservation, s: ReturnType<typeof paymentSummary>) =>
+  (r.fulfillmentMethod ?? 'pickup') === 'pickup' && !r.shippingPrice &&
+  s.rentalBalance > 0 && s.depositRequired > s.depositHeld &&
+  (r.status !== 'pending' || s.rentalBalance > s.advanceBalance);
+
 export const publicPaymentSummary = (r: Reservation) => {
   if (r.advanceRequired === undefined) return null;
   const s = paymentSummary(r);
@@ -83,7 +88,10 @@ export const publicPaymentSummary = (r: Reservation) => {
   const fullPaymentInstructions = instructions(s.rentalBalance + Math.max(0, s.depositRequired - s.depositHeld), payable);
   const delivery = r.fulfillmentMethod === 'balikovna' || r.fulfillmentMethod === 'balikovna_address';
   const qrEnabled = !delivery && r.paymentOptions?.qrEnabled !== false;
-  return { paymentOptions:delivery && r.paymentOptions ? {...r.paymentOptions,qrEnabled:false,defaultMethod:'online' as const} : r.paymentOptions, advanceRequired: s.advanceRequired, advanceBalance: s.advanceBalance,
+  const rentalOnlyAvailable = payable && canPayRentalOnly(r, s) &&
+    !(s.paymentReport?.status === 'pending' && s.paymentReport.kind !== 'cash');
+  return { rentalOnlyAvailable, rentalPaymentInstructions:instructions(s.rentalBalance, qrEnabled && rentalOnlyAvailable),
+    paymentOptions:delivery && r.paymentOptions ? {...r.paymentOptions,qrEnabled:false,defaultMethod:'online' as const} : r.paymentOptions, advanceRequired: s.advanceRequired, advanceBalance: s.advanceBalance,
     rentalBalance: s.rentalBalance, depositRequired: s.depositRequired, depositHeld: s.depositHeld,
     cardPayment: {active: Boolean(r.revolutActiveAttempt), reviewRequired: Boolean(r.revolutAttempts?.some(a=>a.reviewRequired)), kind:r.revolutAttempts?.find(a=>a.id===r.revolutActiveAttempt)?.kind ?? null},
     paymentReport: s.paymentReport, lastPayment: s.lastPayment,

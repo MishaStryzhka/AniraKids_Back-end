@@ -155,5 +155,5 @@ async function notifyOwner(topic: PushTopic, target: PushTarget) {
 
 export const notifyOwnerFittingCreated = (fittingId: Types.ObjectId) => notifyOwner('fitting_created', {fittingId: fittingId.toHexString()});
 export const notifyOwnerFittingPaymentReported = (fittingId: Types.ObjectId) => notifyOwner('fitting_payment_reported', {fittingId: fittingId.toHexString()});
-export const notifyOwnerReservationPaymentReported = (kind: 'advance' | 'full' | 'cash', reservationId: Types.ObjectId) =>
+export const notifyOwnerReservationPaymentReported = (kind: 'advance' | 'rental' | 'full' | 'cash', reservationId: Types.ObjectId) =>
   notifyOwner(kind === 'cash' ? 'reservation_cash_selected' : 'reservation_payment_reported', {reservationId: reservationId.toHexString()});

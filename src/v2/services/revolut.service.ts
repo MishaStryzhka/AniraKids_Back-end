@@ -4,7 +4,7 @@ import { randomUUID } from 'crypto';
 import { Types } from 'mongoose';
 import { ReservationV2Model } from '../models/reservation-v2.model';
 import type { Reservation } from '../types/domain';
-import { paymentSummary } from './payment.service';
+import { canPayRentalOnly, paymentSummary } from './payment.service';
 import { PaymentError, type PaymentEntry } from './payment.types';
 import { revolutConfiguration, revolutRequest, type RevolutOrder } from './revolut-client';
 import type { RevolutAttempt } from './revolut.types';
@@ -12,11 +12,12 @@ import { processAutomaticInvoice } from './invoice-automation.service';
 
 type Stored = Reservation & {_id:Types.ObjectId};
 const revisionFilter = (r:Reservation) => ({paymentRevision:r.paymentRevision === undefined ? {$exists:false} : r.paymentRevision});
-export function cardAmounts(r:Reservation, kind:'advance'|'full', now=Date.now()) {
+export function cardAmounts(r:Reservation, kind:'advance'|'rental'|'full', now=Date.now()) {
   const s=paymentSummary(r);
   const pending=r.status==='pending' && !!r.expiresAt && r.expiresAt.getTime()>now;
   if (r.revolutAttempts?.some(a=>a.reviewRequired) || r.advanceRequired===undefined || s.legacyUnreconciled || !(pending || ['confirmed','prepared'].includes(r.status)) ||
       (s.paymentReport?.status==='pending' && s.paymentReport.kind!=='cash')) throw new PaymentError('PAYMENT_NOT_ALLOWED');
+  if (kind==='rental' && !canPayRentalOnly(r,s)) throw new PaymentError('PAYMENT_NOT_ALLOWED');
   const rentalAmount=kind==='advance' ? (pending?s.advanceBalance:0) : s.rentalBalance;
   const depositAmount=kind==='full'?Math.max(0,s.depositRequired-s.depositHeld):0;
   const amount=rentalAmount+depositAmount;
@@ -30,7 +31,7 @@ export function assertOrderMatches(attempt:RevolutAttempt, order:RevolutOrder) {
 }
 // Never create an order twice after a timeout: creation has no documented
 // idempotency key. The durable "creating" slot stays locked for reconciliation.
-export async function createCardOrder(r:Stored, kind:'advance'|'full') {
+export async function createCardOrder(r:Stored, kind:'advance'|'rental'|'full') {
   if(r.paymentOptions?.gateway==='off'&&!r.revolutActiveAttempt)throw new PaymentError('PAYMENT_NOT_ALLOWED');
   const config=revolutConfiguration();
   if (!config) throw new PaymentError('REVOLUT_UNAVAILABLE',503);
@@ -53,7 +54,7 @@ export async function createCardOrder(r:Stored, kind:'advance'|'full') {
     {$set:{revolutActiveAttempt:attempt.id},$push:{revolutAttempts:attempt},$inc:{paymentRevision:1}},{new:true,runValidators:true}).lean().exec();
   if (!locked) throw new PaymentError('PAYMENT_CONFLICT');
   const order=await revolutRequest('POST','/orders',{amount:amounts.amount*100,currency:'CZK',capture_mode:'automatic',
-    description:`AniraKids ${r.reservationNumber} ${kind==='advance'?'zaloha':'pronajem a kauce'}`,
+    description:`AniraKids ${r.reservationNumber} ${kind==='advance'?'zaloha':kind==='rental'?'pronajem':'pronajem a kauce'}`,
     merchant_order_data:{reference:attempt.id},expire_pending_after:`PT${Math.max(1,Math.floor((expiresAt.getTime()-Date.now())/1000))}S`});
   assertOrderMatches(attempt,order);
   if (typeof order.token!=='string' || !order.token || order.token.length>200) throw new PaymentError('REVOLUT_ORDER_MISMATCH',502);

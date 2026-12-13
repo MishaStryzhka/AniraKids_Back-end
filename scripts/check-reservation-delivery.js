@@ -44,16 +44,31 @@ console.log('Return-day cleaning and overlap boundary checks passed');
 async function checkDeliveryPaymentPolicy(){
  const {publicPaymentSummary}=require('../build/v2/services/payment.service');
  const {reportReservationPayment}=require('../build/v2/services/reservation-payment-report.service');
+ const {cardAmounts}=require('../build/v2/services/revolut.service');
+ const pickup={...record.toObject(),fulfillmentMethod:'pickup',shippingPrice:0,status:'pending',expiresAt:new Date(Date.now()+600000),advanceRequired:200,subtotal:1000,paymentStatus:'unpaid'};
+ assert.deepEqual(cardAmounts(pickup,'rental'),{amount:1000,rentalAmount:1000,depositAmount:0});
+ assert.equal(cardAmounts(pickup,'advance').amount,200);
+ assert.equal(cardAmounts(pickup,'full').amount,3000);
+ assert.equal(publicPaymentSummary(pickup).rentalPaymentInstructions.amount,1000);
+ assert.equal(publicPaymentSummary({...pickup,paymentOptions:{qrEnabled:false}}).rentalPaymentInstructions,null);
+ const partial={...pickup,status:'confirmed',paymentEntries:[{type:'advance_received',amount:200,recordedAt:new Date()}]};
+ assert.equal(cardAmounts(partial,'rental').amount,800);
+ for(const change of [{deposit:0},{subtotal:200},{status:'cancelled'},{expiresAt:new Date(0)}]){
+   assert.equal(publicPaymentSummary({...pickup,...change}).rentalOnlyAvailable,false);
+   assert.throws(()=>cardAmounts({...pickup,...change},'rental'),e=>e.code==='PAYMENT_NOT_ALLOWED');
+ }
  const original=ReservationV2Model.findOne;
  try {
   for(const fulfillmentMethod of ['balikovna','balikovna_address']) {
    const reservation={...record.toObject(),fulfillmentMethod,status:'confirmed',advanceRequired:200,paymentOptions:{gateway:'revolut',qrEnabled:true,defaultMethod:'qr'}};
    const payment=publicPaymentSummary(reservation);
+   assert.equal(payment.rentalOnlyAvailable,false);
+   assert.throws(()=>cardAmounts(reservation,'rental'),e=>e.code==='PAYMENT_NOT_ALLOWED');
    assert.equal(payment.paymentOptions.defaultMethod,'online');
    assert.equal(payment.paymentInstructions,null);
    assert.equal(payment.fullPaymentInstructions,null);
    ReservationV2Model.findOne=()=>({lean:()=>({exec:async()=>reservation})});
-   for(const kind of ['advance','full','cash']) await assert.rejects(reportReservationPayment(reservation.reservationNumber,{}, {kind,amount:200,operationId:'11111111-1111-4111-8111-111111111111'},'test'),e=>e.code==='PAYMENT_NOT_ALLOWED');
+   for(const kind of ['advance','rental','full','cash']) await assert.rejects(reportReservationPayment(reservation.reservationNumber,{}, {kind,amount:200,operationId:'11111111-1111-4111-8111-111111111111'},'test'),e=>e.code==='PAYMENT_NOT_ALLOWED');
   }
  } finally {ReservationV2Model.findOne=original;}
  console.log('Delivery requires online payment; QR and cash reports rejected');

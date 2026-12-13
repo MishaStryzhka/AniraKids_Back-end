@@ -7,7 +7,7 @@ import { notifyOwnerReservationPaymentReported } from './admin-push.service';
 
 const schema = Joi.object({
   operationId: Joi.string().guid({version:['uuidv4']}).required(),
-  kind: Joi.string().valid('advance','full','cash').required(),
+  kind: Joi.string().valid('advance','rental','full','cash').required(),
   amount: Joi.number().integer().min(1).max(1000000).required(),
 }).unknown(false);
 
@@ -21,7 +21,7 @@ export async function reportReservationPayment(
 ) {
   const {value, error} = schema.validate(body, {convert:false});
   if (error) throw new PaymentError('VALIDATION_ERROR',400);
-  const input = value as {operationId:string;kind:'advance'|'full'|'cash';amount:number};
+  const input = value as {operationId:string;kind:'advance'|'rental'|'full'|'cash';amount:number};
   input.operationId = input.operationId.toLowerCase();
   const filter = {reservationNumber:number,...access};
   const r = await ReservationV2Model.findOne(filter).lean().exec();
@@ -41,14 +41,15 @@ export async function reportReservationPayment(
   if ((r.partnerAudit?.filter(e => e.action === 'payment_reported').length ?? 0) >= 20)
     throw new PaymentError('PAYMENT_LIMIT_EXCEEDED');
   const instructions = publicPaymentSummary(input.kind==='cash'?{...r,paymentOptions:undefined}:r);
-  const selected = input.kind === 'advance' ? instructions?.paymentInstructions : instructions?.fullPaymentInstructions;
+  const selected = input.kind === 'advance' ? instructions?.paymentInstructions :
+    input.kind === 'rental' ? instructions?.rentalPaymentInstructions : instructions?.fullPaymentInstructions;
   if (!selected || selected.amount !== input.amount || (input.kind === 'cash' && summary.advanceBalance > 0))
     throw new PaymentError('PAYMENT_REPORT_CHANGED');
   const now = new Date();
   const paymentReport = {
     ...input, reportedAt:now,
     rentalAmount:input.kind === 'advance' ? selected.amount : summary.rentalBalance,
-    depositAmount:input.kind === 'advance' ? 0 : Math.max(0,summary.depositRequired-summary.depositHeld),
+    depositAmount:input.kind === 'advance' || input.kind === 'rental' ? 0 : Math.max(0,summary.depositRequired-summary.depositHeld),
     rentalReceivedBefore:summary.rentalReceived, depositReceivedBefore:summary.depositReceived,
   };
   const updated = await ReservationV2Model.findOneAndUpdate({

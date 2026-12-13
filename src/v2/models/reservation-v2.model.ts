@@ -125,7 +125,7 @@ export const ReservationV2Schema = new Schema<Reservation>(
     paymentEntries: { type: [paymentEntrySchema], default: undefined },
     paymentReport: {type: new Schema({
       operationId: {type:String,required:true},
-      kind: {type:String,enum:['advance','full','cash'],required:true},
+      kind: {type:String,enum:['advance','rental','full','cash'],required:true},
       amount: {type:Number,min:1,required:true,validate:Number.isSafeInteger},
       rentalAmount: {type:Number,min:0,required:true,validate:Number.isSafeInteger},
       depositAmount: {type:Number,min:0,required:true,validate:Number.isSafeInteger},

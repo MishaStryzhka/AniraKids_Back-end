@@ -21,8 +21,8 @@ export function revolutReservation(action:'create'|'sync'|'cancel'):HttpHandler 
       if(!r)throw new PaymentError('RESERVATION_NOT_FOUND',404);
       if(action==='create'){
         const body=req.body as {kind?:unknown}|undefined;
-        if(!body || !['advance','full'].includes(String(body.kind)) || Object.keys(body).some(k=>k!=='kind'))throw new PaymentError('VALIDATION_ERROR',400);
-        return res.status(200).json(await createCardOrder(r,body.kind as 'advance'|'full'));
+        if(!body || typeof body.kind!=='string' || !['advance','rental','full'].includes(body.kind) || Object.keys(body).some(k=>k!=='kind'))throw new PaymentError('VALIDATION_ERROR',400);
+        return res.status(200).json(await createCardOrder(r,body.kind as 'advance'|'rental'|'full'));
       }
       if(action==='cancel')await cancelCardOrder(r);
       else {

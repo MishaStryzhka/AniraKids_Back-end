@@ -1,6 +1,6 @@
 export interface RevolutAttempt {
   id:string;
-  kind:'advance'|'full';
+  kind:'advance'|'rental'|'full';
   amount:number;
   rentalAmount:number;
   depositAmount:number;
